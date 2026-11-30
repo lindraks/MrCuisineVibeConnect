@@ -29,6 +29,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private lateinit var knobChip: LinearLayout
     private lateinit var plannedCard: LinearLayout
     private lateinit var plannedText: TextView
+    private lateinit var featuredCard: LinearLayout
+    private lateinit var featuredText: TextView
     private lateinit var searchBar: LinearLayout
     private var unsub: (() -> Unit)? = null
     private var unsubHome: (() -> Unit)? = null
@@ -112,6 +114,18 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             if (r != null) a.push(CookScreen(a, r, a.prefs.guidedStep)) else { a.prefs.guidedRecipe = ""; a.prefs.guidedScale = ""; refresh() }
         }
         left.addView(resumeCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
+
+        // « À la une » (thème de la semaine choisi par le serveur maison), à la place de « Reprendre ».
+        featuredCard = Ui.horizontal(c)
+        featuredCard.setPadding(Ui.u(22), Ui.u(14), Ui.u(18), Ui.u(14))
+        featuredCard.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 24f), 24f)
+        featuredCard.addView(Icon(c, Icon.Kind.STAR, Ui.ACCENT), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(14) })
+        featuredText = Ui.ellipsize(Ui.text(c, "", 19f, Ui.TEXT, Ui.MEDIUM))
+        featuredCard.addView(featuredText, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        featuredCard.addView(Icon(c, Icon.Kind.CHEVRON, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)))
+        featuredCard.isClickable = true
+        featuredCard.setOnClickListener { a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.FEATURED)) }
+        left.addView(featuredCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 14))
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 0.42f).apply { rightMargin = Ui.u(28) })
 
         val grid = Ui.vertical(c)
@@ -198,6 +212,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val title = if (guided.isEmpty()) null else repo.index.entries.firstOrNull { it.id == guided }?.title
         resumeCard.visibility = if (title != null) View.VISIBLE else View.GONE
         if (title != null) resumeText.text = tr("Reprendre « %s » — étape %d", title, a.prefs.guidedStep + 1)
+        val une = a.app.home.featured
+        featuredCard.visibility = if (home && title == null && une != null) View.VISIBLE else View.GONE
+        if (une != null) featuredText.text = tr("À la une : %s", une.theme)
     }
 
     override fun onShow() {

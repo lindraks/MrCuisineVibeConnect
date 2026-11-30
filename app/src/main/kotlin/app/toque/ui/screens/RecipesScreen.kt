@@ -43,13 +43,14 @@ class RecipesScreen(
     private val category: String = "",
 ) : Screen(a) {
     /** Listes tirées des cuissons (dernières, plus cuisinées) ou des recettes prévues (« À cuisiner »). */
-    enum class Usage { NONE, RECENT, MOST, PLANNED }
+    enum class Usage { NONE, RECENT, MOST, PLANNED, FEATURED }
 
     override val title = when {
         favorites -> tr("Favoris")
         initialUsage == Usage.RECENT -> tr("Récentes")
         initialUsage == Usage.MOST -> tr("Fréquentes")
         initialUsage == Usage.PLANNED -> tr("À cuisiner")
+        initialUsage == Usage.FEATURED -> a.app.home.featured?.theme?.takeIf { it.isNotEmpty() } ?: tr("À la une")
         category.isNotEmpty() -> category
         else -> tr("Recettes")
     }
@@ -187,6 +188,7 @@ class RecipesScreen(
                 val ids = when (u) {
                     Usage.RECENT -> repo.recentIds()
                     Usage.PLANNED -> a.app.home.planned.map { it.id }
+                    Usage.FEATURED -> a.app.home.featured?.ids.orEmpty()
                     else -> repo.mostCookedIds()
                 }
                 val byId = index.entries.associateBy { it.id }
@@ -210,6 +212,7 @@ class RecipesScreen(
         emptyText.text = when {
             none -> tr("Les recettes apparaîtront après la première synchronisation.\nRéglages › Recettes › Enregistrer et synchroniser.")
             usage == Usage.PLANNED && query.isBlank() -> tr("Rien à cuisiner pour l'instant.\nAjoutez des recettes depuis le téléphone (appli Toque) ou avec le bouton « À cuisiner » d'une recette.")
+            usage == Usage.FEATURED && query.isBlank() -> tr("Les recettes à la une arrivent avec la prochaine synchronisation.")
             usage != Usage.NONE && query.isBlank() -> tr("Aucune recette cuisinée pour l'instant.\nLes recettes apparaissent ici dès leur première cuisson.")
             filter.favoritesOnly && query.isBlank() -> tr("Aucun favori pour l'instant.\nTouchez l'étoile d'une recette pour l'ajouter.")
             else -> tr("Aucune recette ne correspond.\nAstuce : séparez plusieurs ingrédients par des virgules.")

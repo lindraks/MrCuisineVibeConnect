@@ -536,5 +536,8 @@
   "Tournez le bouton pour cuisiner": "Turn the knob to cook",
   "Action impossible : serveur maison injoignable": "Action failed: home server unreachable",
   "Vos playlists": "Your playlists",
-  "Lecture de « %s »": "Playing “%s”"
+  "Lecture de « %s »": "Playing “%s”",
+  "À la une": "Featured",
+  "À la une : %s": "Featured: %s",
+  "Les recettes à la une arrivent avec la prochaine synchronisation.": "Featured recipes will arrive with the next sync."
 }

@@ -90,6 +90,11 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
     data class Sent(val id: String, val servings: Int, val at: Long)
     @Volatile var sent: Sent? = null
         private set
+    /** « À la une » de la semaine (thème et recettes), relu sur le serveur maison toutes les 30 min. */
+    data class Featured(val theme: String, val text: String, val ids: List<String>)
+    @Volatile var featured: Featured? = null
+        private set
+    private var featuredAt = 0L
     private val thread = HandlerThread("toque-maison").apply { start() }
     private val worker = Handler(thread.looper)
     private val main = Handler(Looper.getMainLooper())
@@ -317,6 +322,7 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
             planned = plan
             reachable = true
             if (changed) notifyChanged()
+            refreshFeatured()
             val maj = (state["maj"] as? Number)?.toLong() ?: 0L
             if (maj > prefs.lastUpdateAt) onUpdateRequested?.invoke(maj)
             val version = state.str("catalogue").orEmpty()
@@ -330,6 +336,28 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
         }
     }
 
+    /** Semaine « À la une » en cours (le serveur choisit ; ancien serveur sans cette route : rien). */
+    private fun refreshFeatured() {
+        val now = System.currentTimeMillis()
+        if (now - featuredAt < FEATURED_MS) return
+        featuredAt = now
+        val f = try {
+            val weeks = Json.parse(HomeServer.call(prefs, "GET", "/api/une")).obj()["semaines"].list().map { it.obj() }
+            val w = weeks.firstOrNull { it.bool("enCours") == true } ?: weeks.firstOrNull()
+            w?.let { m ->
+                val ids = m["recettes"].list().mapNotNull { it.obj().str("id") }
+                if (ids.isEmpty()) null else Featured(m.str("theme").orEmpty(), m.str("texte").orEmpty(), ids)
+            }
+        } catch (e: Exception) {
+            log.write("maison", "à la une : ${e.message}")
+            featured
+        }
+        if (f != featured) {
+            featured = f
+            notifyChanged()
+        }
+    }
+
     /** Appelé (fil du lien) quand le serveur demande une mise à jour de Toque ([Long] : heure de la demande). */
     @Volatile var onUpdateRequested: ((Long) -> Unit)? = null
 
@@ -337,6 +365,7 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
     @Volatile var onNewCatalog: (() -> Unit)? = null
 
     companion object {
+        private const val FEATURED_MS = 30 * 60_000L
         /** Relecture : assez souvent pour qu'une recette envoyée du téléphone s'ouvre vite. */
         const val PERIOD_MS = 20_000L
     }
