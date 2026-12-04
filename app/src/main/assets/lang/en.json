@@ -539,5 +539,8 @@
   "Lecture de « %s »": "Playing “%s”",
   "À la une": "Featured",
   "À la une : %s": "Featured: %s",
-  "Les recettes à la une arrivent avec la prochaine synchronisation.": "Featured recipes will arrive with the next sync."
+  "Les recettes à la une arrivent avec la prochaine synchronisation.": "Featured recipes will arrive with the next sync.",
+  "Minuterie": "Timer",
+  "Minuterie terminée": "Timer finished",
+  "Fin à %s": "Ends at %s"
 }

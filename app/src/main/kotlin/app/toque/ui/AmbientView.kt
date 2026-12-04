@@ -3,6 +3,7 @@ package app.toque.ui
 import android.graphics.Outline
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -40,6 +41,22 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
     private val right = Ui.vertical(a)
     private var alive = false
     private var lastJson: Map<String, Any?>? = null
+
+    // Minuterie de l'Echo (04/12/2026) : décompte local à la seconde, recalé à chaque relecture.
+    private var timerEnd = 0L          // SystemClock.elapsedRealtime() de la fin
+    private var timerTotal = 1L
+    private var timerRinging = false
+    private var timerRing: TimerRing? = null
+    private var timerTitle: android.widget.TextView? = null
+    private var timerCancel: View? = null
+    private var timerStop: View? = null
+    private var timerCard: LinearLayout? = null
+    private val timerTick = object : Runnable {
+        override fun run() {
+            updateTimer()
+            main.postDelayed(this, 250)
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -96,6 +113,7 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
         alive = false
         main.removeCallbacks(tick)
         main.removeCallbacks(reload)
+        main.removeCallbacks(timerTick)
     }
 
     private fun load() {
@@ -122,11 +140,81 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
         showWeather(d["meteo"].obj())
         showGauges(d["jauges"].list().map { it.obj() })
         right.removeAllViews()
-        d["menu"].obj().takeIf { it.isNotEmpty() }?.let { right.addView(menuCard(it), Ui.lp(b = 14)) }
+        val timer = d["minuterie"].obj()
+        if (timer.isNotEmpty()) right.addView(timerCard(timer), Ui.lp(b = 14))
+        else stopTimer()
+        // Minuterie en cours : elle prend la place du menu (plus urgente, et l'écran fait 600 de haut).
+        if (timer.isEmpty()) d["menu"].obj().takeIf { it.isNotEmpty() }?.let { right.addView(menuCard(it), Ui.lp(b = 14)) }
         val music = d["musique"].obj()
         if (music.isNotEmpty()) right.addView(musicCard(music, compact = right.childCount > 0), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { bottomMargin = Ui.u(14) })
         else right.addView(View(a), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         right.addView(bottomBar(d["alertes"].list().mapNotNull { it as? String }, d["actions"].list().map { it.obj() }))
+    }
+
+    // ------------------------------------------------------------------ minuterie
+    private fun timerCard(t: Map<String, Any?>): View {
+        val now = SystemClock.elapsedRealtime()
+        val ringing = t.bool("sonne") ?: false
+        val rest = (t["resteMs"] as? Number)?.toLong() ?: 0L
+        val total = (t["totalMs"] as? Number)?.toLong() ?: rest
+        val end = now + rest
+        // Recalage seulement si l'écart dépasse 1,5 s : pas de saut de l'affichage à chaque relecture.
+        if (timerEnd == 0L || Math.abs(end - timerEnd) > 1_500 || ringing != timerRinging) timerEnd = end
+        timerTotal = total.coerceAtLeast(rest).coerceAtLeast(1L)
+        timerRinging = ringing
+
+        val card = Ui.horizontal(a)
+        card.setPadding(Ui.u(16), Ui.u(14), Ui.u(18), Ui.u(14))
+        val ring = TimerRing(a)
+        card.addView(ring, LinearLayout.LayoutParams(Ui.u(132), Ui.u(132)))
+        val col = Ui.vertical(a)
+        col.addView(label(tr("Minuterie")))
+        val title = Ui.ellipsize(Ui.text(a, "", 24f, Ui.TEXT, Ui.LIGHT), 2)
+        col.addView(title, Ui.lp(t = 4))
+        val cancel = Ui.button(a, tr("Annuler"), Ui.Style.SECONDARY, Icon.Kind.CLOSE, height = 52, textSize = 17f) { act("minuterie:annuler") }
+        col.addView(cancel, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
+        val stop = Ui.button(a, tr("Arrêter"), Ui.Style.DANGER, Icon.Kind.STOP, height = 64, textSize = 20f) { act("minuterie:stop") }
+        col.addView(stop, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
+        card.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(20) })
+
+        timerCard = card
+        timerRing = ring
+        timerTitle = title
+        timerCancel = cancel
+        timerStop = stop
+        title.tag = t.str("fin").orEmpty()
+        updateTimer()
+        main.removeCallbacks(timerTick)
+        main.postDelayed(timerTick, 250)
+        return card
+    }
+
+    private fun updateTimer() {
+        val ring = timerRing ?: return
+        val left = timerEnd - SystemClock.elapsedRealtime()
+        // Fin atteinte avant que le serveur ne le dise : l'écran passe tout de suite en « terminé ».
+        val ringing = timerRinging || left <= 0
+        ring.ringing = ringing
+        ring.totalMs = timerTotal
+        ring.remainingMs = left.coerceAtLeast(0L)
+        if (ringing) ring.pulse = ((Math.sin(SystemClock.elapsedRealtime() / 160.0) + 1) / 2).toFloat()
+        val fin = timerTitle?.tag as? String
+        timerTitle?.text = if (ringing) tr("Minuterie terminée") else if (!fin.isNullOrEmpty()) tr("Fin à %s", fin) else ""
+        timerTitle?.setTextColor(if (ringing) Ui.DANGER else Ui.TEXT)
+        timerCancel?.visibility = if (ringing) View.GONE else View.VISIBLE
+        timerStop?.visibility = if (ringing) View.VISIBLE else View.GONE
+        timerCard?.background = if (ringing) Ui.round(0x26FF5A5F, 22f, Ui.DANGER, 2f) else Ui.round(Ui.SURFACE, 22f)
+    }
+
+    private fun stopTimer() {
+        main.removeCallbacks(timerTick)
+        timerRing = null
+        timerTitle = null
+        timerCancel = null
+        timerStop = null
+        timerCard = null
+        timerEnd = 0L
+        timerRinging = false
     }
 
     // ------------------------------------------------------------------ pastille

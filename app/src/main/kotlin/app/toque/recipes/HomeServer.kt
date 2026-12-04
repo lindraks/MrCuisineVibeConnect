@@ -160,7 +160,8 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
 
     /** Contenu de l'écran d'ambiance (cartes génériques préparées par le serveur) ; null si indisponible. */
     fun ambientContent(): Map<String, Any?>? = try {
-        Json.parse(HomeServer.call(prefs, "GET", "/api/ecran")).obj()
+        // « minuterie=1 » : ce robot affiche la carte minuterie (sinon le serveur met des boutons simples).
+        Json.parse(HomeServer.call(prefs, "GET", "/api/ecran?minuterie=1")).obj()
     } catch (_: Exception) {
         null
     }

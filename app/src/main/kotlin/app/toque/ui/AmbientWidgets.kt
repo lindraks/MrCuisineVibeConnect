@@ -240,3 +240,62 @@ object RemoteImages {
         }
     }
 }
+
+/**
+ * Minuterie de l'Echo (04/12/2026) : anneau qui se vide avec le temps restant au centre (m:ss, ou
+ * h:mm:ss au-delà d'une heure). [ringing] : anneau plein, rouge, qui pulse, et « Terminé ».
+ */
+class TimerRing(context: Context) : View(context) {
+    var remainingMs = 0L
+        set(v) { field = v; invalidate() }
+    var totalMs = 1L
+        set(v) { field = v.coerceAtLeast(1L); invalidate() }
+    var ringing = false
+        set(v) { field = v; invalidate() }
+    /** 0..1 : intensité de la pulsation quand la minuterie sonne. */
+    var pulse = 0f
+        set(v) { field = v; invalidate() }
+
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x14FFFFFF }
+    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.TEXT; textAlign = Paint.Align.CENTER; typeface = Ui.LIGHT }
+    private val rect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.coerceAtMost(height).toFloat()
+        val sw = w * 0.075f
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = w / 2f - sw
+        rect.set(cx - r, cy - r, cx + r, cy + r)
+        track.strokeWidth = sw
+        canvas.drawCircle(cx, cy, r, track)
+        arc.strokeWidth = sw
+        if (ringing) {
+            glow.color = (((0x10 + 0x30 * pulse).toInt()) shl 24) or (Ui.DANGER and 0xFFFFFF)
+            canvas.drawCircle(cx, cy, r - sw / 2f, glow)
+            arc.color = Ui.DANGER
+            canvas.drawCircle(cx, cy, r, arc.apply { style = Paint.Style.STROKE })
+        } else {
+            val f = (remainingMs.toFloat() / totalMs).coerceIn(0f, 1f)
+            arc.color = if (remainingMs <= 10_000) Ui.WARN else Ui.ACCENT
+            if (f > 0.002f) canvas.drawArc(rect, -90f, 360f * f, false, arc)
+        }
+        val label = if (ringing) "0:00" else format(remainingMs)
+        big.textSize = w * (if (label.length > 5) 0.2f else 0.26f)
+        big.color = if (ringing) Ui.DANGER else Ui.TEXT
+        canvas.drawText(label, cx, cy + big.textSize * 0.35f, big)
+    }
+
+    companion object {
+        /** Temps restant arrondi à la seconde supérieure : « 7:05 », « 1:02:30 ». */
+        fun format(ms: Long): String {
+            val s = ((ms.coerceAtLeast(0L) + 999) / 1000)
+            val h = s / 3600
+            val m = (s % 3600) / 60
+            val sec = s % 60
+            return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+        }
+    }
+}
