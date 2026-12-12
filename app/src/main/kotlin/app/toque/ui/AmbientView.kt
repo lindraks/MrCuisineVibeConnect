@@ -36,6 +36,8 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
     private val date = Ui.text(a, "", 20f, Ui.TEXT2, Ui.LIGHT)
     /** Pastille à côté de l'heure (couleur, titre court, valeur), par ex. un tarif d'électricité. */
     private val badge = Ui.horizontal(a, Gravity.CENTER)
+    /** Rappels du jour envoyés par le serveur (ex. le médicament) : à la place de la date, verts si faits. */
+    private val reminders = Ui.horizontal(a, Gravity.CENTER_VERTICAL)
     private val weather = Ui.vertical(a)
     private val gauges = Ui.horizontal(a, Gravity.TOP)
     private val right = Ui.vertical(a)
@@ -86,6 +88,8 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
         top.addView(badge, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(36)).apply { leftMargin = Ui.u(16); bottomMargin = Ui.u(12) })
         top.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
         top.addView(date, Ui.lp(Ui.WRAP, Ui.WRAP, b = 8))
+        reminders.visibility = View.GONE
+        top.addView(reminders, Ui.lp(Ui.WRAP, Ui.WRAP, b = 6))
         left.addView(top)
         weather.background = Ui.round(Ui.SURFACE, 22f)
         weather.setPadding(Ui.u(18), Ui.u(12), Ui.u(18), Ui.u(8))
@@ -137,6 +141,7 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
 
     private fun show(d: Map<String, Any?>) {
         showBadge(d["pastille"].obj())
+        showReminders(d["rappels"].list().map { it.obj() })
         showWeather(d["meteo"].obj())
         showGauges(d["jauges"].list().map { it.obj() })
         right.removeAllViews()
@@ -215,6 +220,28 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
         timerCard = null
         timerEnd = 0L
         timerRinging = false
+    }
+
+    // ------------------------------------------------------------------ rappels du jour
+    private fun showReminders(list: List<Map<String, Any?>>) {
+        reminders.removeAllViews()
+        for (r in list) {
+            val id = r.str("id") ?: continue
+            val done = r.bool("fait") == true
+            val chip = Ui.chip(a, r.str("libelle").orEmpty(), Icon.Kind.PILL, 0xFFFFFFFF.toInt(), if (done) Ui.OK else Ui.DANGER, 20f)
+            chip.setPadding(Ui.u(16), Ui.u(9), Ui.u(20), Ui.u(9))
+            chip.background = Ui.pressable(Ui.round(if (done) Ui.OK else Ui.DANGER, 40f), 40f)
+            chip.isClickable = true
+            chip.contentDescription = r.str("libelle").orEmpty() + " : " + (if (done) tr("fait") else tr("à faire"))
+            chip.setOnClickListener {
+                // Couleur changée tout de suite ; le serveur confirme à la relecture.
+                chip.background = Ui.pressable(Ui.round(if (done) Ui.DANGER else Ui.OK, 40f), 40f)
+                act("rappel:$id:" + (if (done) "0" else "1"))
+            }
+            reminders.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
+        }
+        reminders.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        date.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------ pastille

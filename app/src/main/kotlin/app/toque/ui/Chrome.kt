@@ -55,9 +55,6 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         }
     }
     private var onHome = false
-    /** Rappels du jour (accueil seulement) : pastille verte si fait, rouge sinon ; un appui bascule. */
-    private val reminderRow = Ui.horizontal(a, Gravity.CENTER_VERTICAL)
-    private var reminderKey = ""
     private var adminTaps = 0
     private var adminFirst = 0L
 
@@ -70,7 +67,6 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         back.background = Ui.pressable(Ui.round(0, 30f), 30f)
         back.setOnClickListener { if (onHome) a.showDashboard() else a.back() }
         addView(back, LayoutParams(Ui.u(52), Ui.u(52)))
-        addView(reminderRow, Ui.lp(Ui.WRAP, Ui.WRAP, l = 8))
         addView(titleView, LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(6) })
         addView(lid, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
         addView(temp, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
@@ -82,7 +78,6 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         addView(home, LayoutParams(Ui.u(52), Ui.u(52)))
         lid.visibility = View.GONE
         temp.visibility = View.GONE
-        a.app.home.onChange { showReminders() }
         // Accès caché aux réglages Android : 5 appuis rapides sur l'heure.
         clock.setOnClickListener {
             val now = System.currentTimeMillis()
@@ -109,25 +104,6 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         back.color = if (onHome) Ui.TEXT2 else Ui.TEXT
         back.visibility = if (canGoBack || a.hasDashboard()) View.VISIBLE else View.INVISIBLE
         home.visibility = if (canGoBack) View.VISIBLE else View.GONE
-        showReminders()
-    }
-
-    private fun showReminders() {
-        val list = if (onHome) a.app.home.reminders else emptyList()
-        val key = list.joinToString("|") { "${it.id}=${it.label}=${it.done}" }
-        if (key == reminderKey) return
-        reminderKey = key
-        reminderRow.removeAllViews()
-        for (r in list) {
-            val color = if (r.done) Ui.OK else Ui.DANGER
-            val chip = Ui.chip(a, r.label, Icon.Kind.PILL, 0xFFFFFFFF.toInt(), color, 19f)
-            chip.background = Ui.pressable(Ui.round(color, 40f), 40f)
-            chip.isClickable = true
-            chip.contentDescription = r.label + " : " + (if (r.done) tr("fait") else tr("à faire"))
-            chip.setOnClickListener { a.app.home.setReminder(r.id, !r.done) }
-            reminderRow.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
-        }
-        reminderRow.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
 
     fun update(s: Snapshot) {
