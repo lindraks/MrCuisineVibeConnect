@@ -12,7 +12,7 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
     enum class Kind {
         BACK, SEARCH, PLAY, PAUSE, STOP, THERMO, SPEED, CLOCK, REVERSE, SCALE, BOOK, STAR, STAR_FILLED,
         SETTINGS, PLUS, MINUS, CHECK, CLOSE, KNEAD, STEAM, FLAME, BOLT, SYNC, LID, WARNING, HOME, WHISK,
-        CHEVRON, LINK, INFO, POT, TIMER, BULB, NEXT, PREV, DASHBOARD,
+        CHEVRON, LINK, INFO, POT, TIMER, BULB, NEXT, PREV, DASHBOARD, PILL,
     }
 
     var color: Int = color
@@ -158,6 +158,15 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
             Kind.NEXT -> {
                 p.moveTo(5f, 5f); p.lineTo(15f, 12f); p.lineTo(5f, 19f); p.close(); canvas.drawPath(p, fill)
                 rect.set(16f, 5f, 19f, 19f); canvas.drawRoundRect(rect, 1f, 1f, fill)
+            }
+            Kind.PILL -> {
+                // Gélule en biais : deux moitiés, la gauche pleine.
+                canvas.save()
+                canvas.rotate(-45f, 12f, 12f)
+                rect.set(3.5f, 8f, 20.5f, 16f); canvas.drawRoundRect(rect, 4f, 4f, stroke)
+                p.moveTo(12f, 8f); p.lineTo(7.5f, 8f); p.cubicTo(5.3f, 8f, 3.5f, 9.8f, 3.5f, 12f); p.cubicTo(3.5f, 14.2f, 5.3f, 16f, 7.5f, 16f)
+                p.lineTo(12f, 16f); p.close(); canvas.drawPath(p, fill)
+                canvas.restore()
             }
             Kind.DASHBOARD -> {
                 // Quatre tuiles : la grande météo, les petites cartes.

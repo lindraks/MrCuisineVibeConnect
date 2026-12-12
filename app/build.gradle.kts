@@ -15,8 +15,8 @@ android {
         targetSdk = 28
         // Pour publier une mise à jour : augmenter les deux valeurs puis pousser sur GitHub
         // (la version est publiée automatiquement, voir .github/workflows/release.yml).
-        versionCode = 50
-        versionName = "0.9.17"
+        versionCode = 51
+        versionName = "0.9.18"
     }
 
     signingConfigs {

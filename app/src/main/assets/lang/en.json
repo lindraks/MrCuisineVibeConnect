@@ -542,5 +542,7 @@
   "Les recettes à la une arrivent avec la prochaine synchronisation.": "Featured recipes will arrive with the next sync.",
   "Minuterie": "Timer",
   "Minuterie terminée": "Timer finished",
-  "Fin à %s": "Ends at %s"
+  "Fin à %s": "Ends at %s",
+  "fait": "done",
+  "à faire": "to do"
 }

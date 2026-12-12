@@ -90,6 +90,12 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
     data class Sent(val id: String, val servings: Int, val at: Long)
     @Volatile var sent: Sent? = null
         private set
+    /** Rappel du jour envoyé par le serveur maison (ex. le médicament du matin) : fait ou à faire. */
+    data class Reminder(val id: String, val label: String, val icon: String, val done: Boolean)
+    @Volatile var reminders: List<Reminder> = emptyList()
+        private set
+    /** Appuis sur le robot pas encore reçus par le serveur : id → fait. */
+    private val pendingReminder = LinkedHashMap<String, Boolean>()
     /** « À la une » de la semaine (thème et recettes), relu sur le serveur maison toutes les 30 min. */
     data class Featured(val theme: String, val text: String, val ids: List<String>)
     @Volatile var featured: Featured? = null
@@ -190,6 +196,16 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
 
     private fun notifyChanged() = main.post { for (l in synchronized(listeners) { ArrayList(listeners) }) l() }
 
+    /** Appui sur un rappel : affiché tout de suite, envoyé au serveur (et réessayé tant qu'il ne l'a pas reçu). */
+    fun setReminder(id: String, done: Boolean) {
+        reminders = reminders.map { if (it.id == id) it.copy(done = done) else it }
+        notifyChanged()
+        worker.post {
+            synchronized(pendingReminder) { pendingReminder[id] = done }
+            flush()
+        }
+    }
+
     fun isPlanned(id: String): Boolean = planned.any { it.id == id }
 
     fun plannedServings(id: String): Int = planned.firstOrNull { it.id == id }?.servings ?: 0
@@ -268,6 +284,10 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
                 else HomeServer.call(prefs, "PUT", "/api/a-cuisiner/" + HomeServer.path(id), Json.write(mapOf("portions" to servings)))
                 synchronized(pendingPlan) { if (pendingPlan[id] == servings) pendingPlan.remove(id) }
             }
+            for ((id, done) in synchronized(pendingReminder) { LinkedHashMap(pendingReminder) }) {
+                HomeServer.call(prefs, "POST", "/api/rappel", Json.write(mapOf("id" to id, "fait" to done)))
+                synchronized(pendingReminder) { if (pendingReminder[id] == done) pendingReminder.remove(id) }
+            }
             for ((id, at) in synchronized(pendingCooked) { ArrayList(pendingCooked) }) {
                 HomeServer.call(prefs, "POST", "/api/cuisinees", Json.write(mapOf("id" to id, "at" to at)))
                 synchronized(pendingCooked) { pendingCooked.remove(id to at) }
@@ -318,7 +338,15 @@ class HomeLink(private val prefs: Prefs, private val repo: RecipeRepo, private v
                 Sent(id, e.int("portions") ?: 0, (e["at"] as? Number)?.toLong() ?: 0L)
             }
             // Une recette envoyée en attente (cuisson en cours) est reproposée à chaque relecture.
-            val changed = plan != planned || !reachable || sentNow != sent || sentNow != null
+            val rems = state["rappels"].list().mapNotNull { e ->
+                val m = e.obj()
+                val id = m.str("id") ?: return@mapNotNull null
+                // Un appui pas encore parti l'emporte sur l'état relu.
+                val done = synchronized(pendingReminder) { pendingReminder[id] } ?: (m.bool("fait") == true)
+                Reminder(id, m.str("libelle").orEmpty(), m.str("icone").orEmpty(), done)
+            }
+            val changed = plan != planned || !reachable || sentNow != sent || sentNow != null || rems != reminders
+            reminders = rems
             sent = sentNow
             planned = plan
             reachable = true
