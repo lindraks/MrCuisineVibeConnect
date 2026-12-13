@@ -544,5 +544,8 @@
   "Minuterie terminée": "Timer finished",
   "Fin à %s": "Ends at %s",
   "fait": "done",
-  "à faire": "to do"
+  "à faire": "to do",
+  "Test des appuis": "Touch test",
+  "Touchez le centre de chaque cible : le point montre où l'écran a senti le doigt.": "Touch the centre of each target: the dot shows where the screen felt your finger.",
+  "Appuis rattrapés près d'un bouton depuis le démarrage : %d": "Taps moved onto a nearby button since start: %d"
 }

@@ -119,7 +119,7 @@ class RecipesScreen(
         root.addView(View(c), Ui.lp(Ui.MATCH, Ui.u(12)))
 
         val body = FrameLayout(c)
-        grid = GridView(c).apply {
+        grid = app.toque.ui.TapGridView(c).apply {
             numColumns = 4
             horizontalSpacing = Ui.u(14)
             verticalSpacing = Ui.u(14)

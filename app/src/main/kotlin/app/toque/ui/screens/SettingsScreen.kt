@@ -204,6 +204,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         tools.addView(link(tr("Diagnostic de la base moteur")) { a.push(DiagnosticsScreen(a)) })
         tools.addView(link(tr("Bouton rotatif")) { a.push(KnobScreen(a)) })
         tools.addView(link(tr("Journal")) { a.push(LogScreen(a)) })
+        tools.addView(link(tr("Test des appuis")) { a.push(app.toque.ui.TouchTestScreen(a)) })
         tools.addView(link(tr("Paramètres Android")) { a.openAndroidSettings() })
         tools.addView(link(tr("Magisk (droits root)")) { a.openMagisk() })
         tools.addView(link(tr("Ouvrir l'appli d'origine")) { a.openVendorApp() })
@@ -277,7 +278,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         box.setOnClickListener {
             val list = Ui.vertical(c)
             list.setPadding(0, Ui.u(6), 0, Ui.u(6))
-            val scroll = ScrollView(c).apply {
+            val scroll = app.toque.ui.TapScrollView(c).apply {
                 addView(list)
                 background = Ui.round(Ui.SURFACE3, 16f, Ui.STROKE, 1f)
             }

@@ -63,6 +63,9 @@ class MainActivity : Activity() {
     private var lastKnobMs = 0L
     private lateinit var standby: Standby
     private var swallowTouch = false
+    /** Rattrape les appuis tombés juste à côté d'un bouton (bords de l'écran surtout). */
+    private val touchAssist = TouchAssist { window?.decorView }
+    fun touchRescued(): Int = touchAssist.rescued
     var knobListener: ((KeyEvent) -> Unit)? = null
 
     val prefs: Prefs get() = app.prefs
@@ -277,6 +280,8 @@ class MainActivity : Activity() {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) swallowTouch = false
             return true
         }
+        // Pas sur l'écran de test : il doit montrer où l'écran sent vraiment le doigt.
+        if (current !is TouchTestScreen) touchAssist.adjust(event)
         return super.dispatchTouchEvent(event)
     }
 

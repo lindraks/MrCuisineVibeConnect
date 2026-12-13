@@ -433,7 +433,7 @@ class AmbientView(private val a: MainActivity) : FrameLayout(a) {
             c.setOnClickListener { a.toast(tr("Lecture de « %s »", p.str("nom").orEmpty()), Ui.OK); act("musique:jouer:$id") }
             column!!.addView(c, Ui.lp(Ui.WRAP, Ui.WRAP, b = if (rows > 1 && k % rows == 0) 10 else 0))
         }
-        val scroller = android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val scroller = TapHScrollView(a).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         scroller.addView(strip)
         card.addView(scroller, Ui.lp(t = 10))
         val shortcuts = m["raccourcis"].list().map { it.obj() }.take(2)

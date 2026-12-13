@@ -111,7 +111,7 @@ object Ui {
         return v
     }
 
-    fun scroll(c: Context, child: View): ScrollView = ScrollView(c).apply {
+    fun scroll(c: Context, child: View): ScrollView = TapScrollView(c).apply {
         isFillViewport = true
         isVerticalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
