@@ -190,6 +190,9 @@ class MachineService : Service() {
             Ipc.REGISTER -> {
                 if (to != null && clients.none { it.binder == to.binder }) clients += to
                 lastSent = null
+                // Un écran qui se connecte est éveillé : une veille profonde d'un Toque redémarré entre-temps
+                // ne laisse pas la base endormie (elle refuserait tout programme).
+                l.post { c -> c.setStandby(false) }
             }
             Ipc.UNREGISTER -> clients.removeAll { it.binder == to?.binder }
             Ipc.START_JOB -> {
@@ -198,6 +201,11 @@ class MachineService : Service() {
                 else l.post { c -> reply(to, id, c.startJob(spec)) }
             }
             Ipc.PAUSE -> l.post { c -> reply(to, id, c.pause()) }
+            Ipc.SKIP_PREHEAT -> l.post { c -> reply(to, id, c.skipPreheat()) }
+            Ipc.STANDBY -> {
+                val enabled = data.getBoolean("standby")
+                l.post { c -> c.setStandby(enabled) }
+            }
             Ipc.RESUME -> {
                 val hot = data.getBoolean("hot")
                 l.post { c -> reply(to, id, c.resume(hot)) }

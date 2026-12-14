@@ -369,6 +369,78 @@ class ControllerTest {
         assertEquals(0, b.snap.rpm)
     }
 
+    // ---- Préchauffage de la vapeur (repris de Toque 0.14, #143)
+
+    @Test fun steamPreheatEndsAtBoilingThenCountsTheWholeSteamTime() {
+        val b = Bench().ready()
+        val spec = Programs.withSteamPreheat(Programs.steam(60_000))
+        assertEquals(2, spec.phases.size)
+        assertTrue(spec.phases[0].preheat)
+        assertEquals(60_000L, spec.totalMs)
+        assertTrue(b.c.startJob(spec).ok)
+        b.step(5_000)
+        assertTrue(b.snap.preheating)
+        assertEquals(60_000L, b.snap.remainingMs)     // la cuisson ne décompte pas pendant le préchauffage
+        var waited = 0L
+        while (b.snap.preheating && waited < 11 * 60_000L) { b.step(1_000); waited += 1_000 }
+        assertFalse(b.snap.preheating)
+        assertTrue(waited < 10 * 60_000L)              // fini à l'ébullition, pas au bout des 10 min
+        assertTrue(b.snap.actualTempC >= 95)
+        assertTrue(b.snap.remainingMs > 55_000)        // toute la durée de cuisson reste
+        b.step(70_000)
+        assertEquals(JobState.FINISHED, b.snap.state)
+    }
+
+    @Test fun steamPreheatCanBeSkipped() {
+        val b = Bench().ready()
+        assertTrue(b.c.startJob(Programs.withSteamPreheat(Programs.steam(60_000))).ok)
+        b.step(3_000)
+        assertTrue(b.snap.preheating)
+        assertTrue(b.c.skipPreheat().ok)
+        b.step(200)
+        assertFalse(b.snap.preheating)
+        assertFalse(b.c.skipPreheat().ok)
+        b.step(5_000)
+        assertTrue(b.snap.remainingMs in 50_000L..56_000L)
+    }
+
+    @Test fun steamPreheatOnlyLeadsASteam() {
+        val manual = Programs.manual(2, 10, Direction.CLOCKWISE, 60_000)
+        assertEquals(manual, Programs.withSteamPreheat(manual))
+        val pre = Programs.withSteamPreheat(Programs.steam(60_000)).phases[0]
+        val bad = Programs.steam(60_000).let { it.copy(phases = it.phases + pre) }
+        assertTrue(SafetyPolicy.checkJob(bad, 20).any { it.code == "program" })
+    }
+
+    // ---- Veille profonde (repris de Toque 0.13, #74)
+
+    @Test fun deepSleepSendsSleepRefusesStartsAndToleratesSilence() {
+        val b = Bench().ready()
+        b.c.setStandby(true)
+        b.step(300)
+        assertEquals(Operation.SLEEP.wire, b.lastOp())
+        val v = b.c.startJob(Programs.steam(60_000))
+        assertFalse(v.ok)
+        assertTrue(v.violations.any { it.code == "standby" })
+        b.board.silent = true                          // une base endormie peut se taire : pas une panne
+        b.step(10_000)
+        assertEquals(LinkState.READY, b.c.link)
+        assertTrue(b.snap.standby)
+        b.board.silent = false
+        b.c.setStandby(false)
+        b.step(600)
+        assertFalse(b.snap.standby)
+        assertTrue(b.c.startJob(Programs.steam(60_000)).ok)
+    }
+
+    @Test fun deepSleepIsRefusedDuringAJob() {
+        val b = Bench().ready()
+        assertTrue(b.c.startJob(Programs.steam(60_000)).ok)
+        b.step(2_000)
+        b.c.setStandby(true)
+        assertFalse(b.c.standby)
+    }
+
     @Test fun tareIsAOneFramePulse() {
         val b = Bench().ready()
         b.board.contentWeightG = 600

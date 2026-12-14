@@ -103,6 +103,34 @@ class Prefs(context: Context) {
             p.edit().putBoolean("sound", v).commit()
         }
 
+    /** Vapeur : préchauffer jusqu'à l'ébullition (10 min au plus) avant de décompter la cuisson (Toque 0.14). */
+    var steamPreheat: Boolean
+        get() = p.getBoolean("steamPreheat", true)
+        set(v) {
+            p.edit().putBoolean("steamPreheat", v).commit()
+        }
+
+    /** Veille profonde (Toque 0.13) : en veille au repos, la base coupe ses relais et le rétroéclairage s'éteint. */
+    var deepSleep: Boolean
+        get() = p.getBoolean("deepSleep", true)
+        set(v) {
+            p.edit().putBoolean("deepSleep", v).commit()
+        }
+
+    /** Veille profonde en cours (rétroéclairage à 0) : encore vrai au démarrage de Toque, on rallume. */
+    var deepSleepActive: Boolean
+        get() = p.getBoolean("deepSleepActive", false)
+        set(v) {
+            p.edit().putBoolean("deepSleepActive", v).commit()
+        }
+
+    /** Luminosité du rétroéclairage avant la veille profonde (0 : pas encore lue). */
+    var backlightLevel: Int
+        get() = p.getInt("backlightLevel", 0)
+        set(v) {
+            p.edit().putInt("backlightLevel", v).commit()
+        }
+
     /** Mise en veille de l'écran après ce nombre de minutes sans geste (0 : jamais). */
     var standbyMinutes: Int
         get() = p.getInt("standbyMinutes", 5)

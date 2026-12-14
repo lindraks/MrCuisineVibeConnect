@@ -97,6 +97,9 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         }, Ui.lp(t = 10))
         safety.addView(Ui.text(c, tr("À activer si le capteur indique « bol détecté » quand le bol est retiré, et l'inverse quand il est en place."),
             15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 6))
+        safety.addView(toggle(tr("Préchauffer avant la cuisson vapeur"), a.prefs.steamPreheat) { a.prefs.steamPreheat = it }, Ui.lp(t = 10))
+        safety.addView(Ui.text(c, tr("Comme l'appli d'origine, le temps de cuisson vapeur ne commence qu'une fois l'eau à ébullition (10 min au plus) : les durées des recettes sont écrites pour cela. Le préchauffage peut être passé pendant qu'il chauffe."),
+            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 6))
         safety.addView(toggle(tr("Montée progressive de la vitesse si le contenu est chaud"), a.prefs.hotRamp) { on ->
             a.prefs.hotRamp = on
             a.machine.reconfigure { a.refusal(it) }
@@ -132,6 +135,9 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             Ui.lp(Ui.MATCH, Ui.u(58), t = 8))
         screen.addView(Ui.text(c, tr("Sans geste ni programme en cours, l'écran s'assombrit et n'affiche plus que l'heure. Touchez-le ou tournez le bouton pour reprendre ; le couvercle et la balance le réveillent aussi."),
             15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 8))
+        screen.addView(toggle(tr("Veille profonde"), a.prefs.deepSleep) { a.prefs.deepSleep = it }, Ui.lp(t = 12))
+        screen.addView(Ui.text(c, tr("En veille au repos, la base moteur coupe son alimentation et l'écran s'éteint complètement (environ 15 W économisés en permanence). Un toucher, la molette ou le tableau de bord rallument tout ; rien ne peut démarrer avant."),
+            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 6))
         val knob = listOf("normal" to tr("Normale"), "dim" to tr("Plus légère"), "off" to tr("Éteinte"))
         screen.addView(Ui.text(c, tr("Molette pendant la veille"), 18f, Ui.TEXT), Ui.lp(t = 12))
         screen.addView(dropdown(knob, a.prefs.standbyKnob) { a.prefs.standbyKnob = it },

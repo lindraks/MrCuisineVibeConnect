@@ -547,5 +547,15 @@
   "à faire": "to do",
   "Test des appuis": "Touch test",
   "Touchez le centre de chaque cible : le point montre où l'écran a senti le doigt.": "Touch the centre of each target: the dot shows where the screen felt your finger.",
-  "Appuis rattrapés près d'un bouton depuis le démarrage : %d": "Taps moved onto a nearby button since start: %d"
+  "Appuis rattrapés près d'un bouton depuis le démarrage : %d": "Taps moved onto a nearby button since start: %d",
+  "Passer le préchauffage": "Skip preheat",
+  "Préchauffage · %s · bol %d °C": "Preheating · %s · bowl %d °C",
+  "Préchauffage jusqu'à l'ébullition, puis %s de cuisson": "Preheating until boiling, then %s of cooking",
+  "Pas de préchauffage en cours": "No preheat running",
+  "Programme incohérent": "Inconsistent program",
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base asleep: touch the robot's screen to wake it",
+  "Veille profonde": "Deep sleep",
+  "En veille au repos, la base moteur coupe son alimentation et l'écran s'éteint complètement (environ 15 W économisés en permanence). Un toucher, la molette ou le tableau de bord rallument tout ; rien ne peut démarrer avant.": "At rest in standby, the motor base cuts its power and the screen goes fully dark (about 15 W saved all the time). A touch, the knob or the dashboard wakes everything; nothing can start before.",
+  "Préchauffer avant la cuisson vapeur": "Preheat before steaming",
+  "Comme l'appli d'origine, le temps de cuisson vapeur ne commence qu'une fois l'eau à ébullition (10 min au plus) : les durées des recettes sont écrites pour cela. Le préchauffage peut être passé pendant qu'il chauffe.": "Like the stock app, the steaming time only starts once the water boils (10 min at most): recipe times are written for that. The preheat can be skipped while it heats."
 }

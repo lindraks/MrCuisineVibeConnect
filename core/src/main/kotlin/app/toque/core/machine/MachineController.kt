@@ -125,6 +125,9 @@ class MachineController(
     private var tarePending = false
 
     private var lastWire: Setting = Setting.STOP
+    /** Extinction totale (veille profonde) : la base a coupé ses relais, voir [setStandby]. */
+    var standby = false
+        private set
     private var stopSinceMs: Long? = null
     private var rampLevel = 0
     private var rampAtMs = 0L
@@ -143,6 +146,8 @@ class MachineController(
         var state = JobState.STARTING
         var phaseIndex = 0
         var phaseElapsed = 0L
+        /** Numéro de la dernière trame reçue au début de la phase : seuls les relevés suivants comptent. */
+        var phaseSeq = seq
         var totalElapsed = 0L
         var lastUpdate = now
         var barrier: Barrier? = Barrier(seq, now)
@@ -258,9 +263,12 @@ class MachineController(
     fun tick(): ByteArray {
         val now = clock.nowMs()
         if ((link == LinkState.READY || link == LinkState.ARMING) && now - latestAtMs > config.staleMs) {
-            setLink(LinkState.LOST)
-            if (job?.active == true || turboStartedAt != null)
-                raiseFault(FaultCode.COMM_LOST, tr("Plus de réponse de la base moteur : tout est arrêté"))
+            // Base en veille profonde : son silence n'est pas une perte de liaison (rien ne tourne).
+            if (!standby || job?.active == true || turboStartedAt != null) {
+                setLink(LinkState.LOST)
+                if (job?.active == true || turboStartedAt != null)
+                    raiseFault(FaultCode.COMM_LOST, tr("Plus de réponse de la base moteur : tout est arrêté"))
+            }
         }
         updateTurbo(now)
         updateJob(now)
@@ -287,6 +295,7 @@ class MachineController(
     private fun desiredSetting(): Setting {
         if (fault != null || link != LinkState.READY) return stopSetting()
         if (turboStartedAt != null) return Programs.turboSetting()
+        if (standby && job?.active != true) return Setting(Operation.SLEEP, 0, 0, lastWire.direction)
         val j = job ?: return stopSetting()
         if (j.state != JobState.RUNNING || j.waitingStop != null) return stopSetting()
         val s = j.phase.setting
@@ -329,6 +338,11 @@ class MachineController(
 
     private fun baseChecks(now: Long): List<Violation> {
         val v = ArrayList<Violation>(2)
+        // Extinction totale : la base a coupé ses relais. Rien ne démarre tant que l'écran du robot ne l'a pas réveillée.
+        if (standby) {
+            v += Violation("standby", tr("Base en veille : touchez l'écran du robot pour la réveiller"))
+            return v
+        }
         val t = latest
         when {
             link == LinkState.OFFLINE -> v += Violation("offline", tr("Base moteur non connectée"))
@@ -357,6 +371,40 @@ class MachineController(
         v += SafetyPolicy.checkJob(spec, actualTemp())
         if (v.isNotEmpty()) return Verdict.refuse(v)
         job = ActiveJob(spec, now)
+        return Verdict.OK
+    }
+
+    /**
+     * Extinction totale (Toque 0.13, #74, phanex) : la base coupe ses relais ([Operation.SLEEP]) tant que rien ne
+     * tourne. Refusée pendant un programme ou un Turbo ; pendant la veille, [baseChecks] refuse tout démarrage et
+     * le silence de la base n'est pas une perte de liaison. Au réveil, elle a de nouveau [ControllerConfig.staleMs]
+     * pour répondre.
+     */
+    fun setStandby(enabled: Boolean) {
+        if (enabled == standby) return
+        if (enabled && (job?.active == true || turboStartedAt != null)) return
+        standby = enabled
+        if (!enabled) latestAtMs = clock.nowMs()
+    }
+
+    /**
+     * Passe le préchauffage de la vapeur : la cuisson commence tout de suite, avec toute sa durée. Seulement
+     * pendant un préchauffage (en cours, au démarrage ou en pause) ; le réglage suivant est le même et repasse
+     * par les vérifications habituelles avant d'être envoyé.
+     */
+    fun skipPreheat(): Verdict {
+        val now = clock.nowMs()
+        val j = job ?: return Verdict.refuse("idle", tr("Aucun programme"))
+        if (!j.active || !j.phase.preheat || j.phaseIndex + 1 >= j.spec.phases.size)
+            return Verdict.refuse("no_preheat", tr("Pas de préchauffage en cours"))
+        if (j.state == JobState.RUNNING && j.waitingStop == null) {
+            advancePhase(j, now)
+        } else {
+            j.phaseIndex++
+            j.phaseElapsed = 0
+            j.phaseSeq = seq
+            emit(EventType.PHASE_CHANGED, j.spec.label)
+        }
         return Verdict.OK
     }
 
@@ -505,7 +553,8 @@ class MachineController(
                 }
             }
             JobState.RUNNING -> {
-                j.totalElapsed += dt
+                // Préchauffage de la vapeur : hors durée de cuisson, elle part à sa fin.
+                if (!j.phase.preheat) j.totalElapsed += dt
                 val ws = j.waitingStop
                 if (ws != null) {
                     if (barrierMet(ws, now)) {
@@ -523,7 +572,7 @@ class MachineController(
                     j.barrier = Barrier(seq, now)
                     return
                 }
-                if (ws == null && j.phaseElapsed >= j.phase.durationMs) advancePhase(j, now)
+                if (ws == null && (j.phaseElapsed >= j.phase.durationMs || temperatureReached(j, now))) advancePhase(j, now)
             }
             JobState.STOPPING -> {
                 val b = j.barrier ?: Barrier(seq, now).also { j.barrier = it }
@@ -575,6 +624,7 @@ class MachineController(
         val nxt = phases[next].setting
         j.phaseIndex = next
         j.phaseElapsed = 0
+        j.phaseSeq = seq
         val directionChange = !cur.isRest && !nxt.isRest && cur.direction != nxt.direction && nxt.speed > 0
         when {
             nxt.isRest && !cur.isRest -> j.waitingStop = Barrier(seq, now)
@@ -584,6 +634,16 @@ class MachineController(
             !nxt.isRest -> if (!enterPhase(j, now)) return
         }
         emit(EventType.PHASE_CHANGED, j.spec.label)
+    }
+
+    /**
+     * Fin anticipée du préchauffage de la vapeur : la température mesurée atteint [Phase.untilMeasuredC],
+     * d'après une réponse de la base reçue après le début de la phase (jamais un relevé antérieur ni périmé).
+     */
+    private fun temperatureReached(j: ActiveJob, now: Long): Boolean {
+        val c = j.phase.untilMeasuredC ?: return false
+        val t = latest ?: return false
+        return seq > j.phaseSeq && fresh(now) && t.actualTemperature >= c
     }
 
     private fun pauseJob(j: ActiveJob, reason: PauseReason, now: Long, detail: String? = null) {
@@ -663,6 +723,9 @@ class MachineController(
             elapsedMs = j?.totalElapsed ?: 0,
             totalMs = j?.spec?.totalMs ?: 0,
             remainingMs = remaining,
+            preheating = j != null && !j.ended && j.phase.preheat,
+            standby = standby,
+            preheatElapsedMs = if (j != null && !j.ended && j.phase.preheat) j.phaseElapsed else 0,
             waitingStop = j != null && (j.waitingStop != null || j.state == JobState.STARTING || j.state == JobState.STOPPING),
             jobSpeed = s?.speed ?: 0,
             jobTempLevel = s?.temperatureLevel ?: 0,

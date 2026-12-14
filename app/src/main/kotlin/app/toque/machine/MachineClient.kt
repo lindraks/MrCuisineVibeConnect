@@ -112,6 +112,10 @@ class MachineClient(private val context: Context) {
 
     fun start(spec: JobSpec, cb: (Verdict) -> Unit) = sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec), cb)
     fun pause(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.PAUSE, null, cb)
+    /** Vapeur : passe le préchauffage, la cuisson commence avec toute sa durée. */
+    fun skipPreheat(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.SKIP_PREHEAT, null, cb)
+    /** Veille profonde : la base coupe ses relais (au repos seulement) ou se réveille. */
+    fun setStandby(enabled: Boolean) = sendRaw(Ipc.STANDBY, Bundle().apply { putBoolean("standby", enabled) }, null)
     fun resume(hot: Boolean = false, cb: (Verdict) -> Unit) =
         sendRaw(Ipc.RESUME, Bundle().apply { putBoolean("hot", hot) }, cb)
     fun stop(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.STOP, null, cb)

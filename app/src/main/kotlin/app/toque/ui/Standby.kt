@@ -9,7 +9,9 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.Prefs
 import app.toque.core.i18n.tr
+import app.toque.core.machine.RootShell
 import app.toque.core.machine.Snapshot
 import kotlin.random.Random
 
@@ -33,6 +35,10 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     /** Écran d'ambiance (présence dans la cuisine, demandé par le serveur maison), par-dessus la veille. */
     private var ambient: AmbientView? = null
     private var ambientWanted = false
+    /** Cette veille est une veille profonde : base en veille (relais coupés), rétroéclairage à 0 hors tableau de bord. */
+    private var wasDeepSleep = false
+    /** Les écritures du rétroéclairage, dans l'ordre : extinction et rallumage ne se croisent jamais. */
+    private val backlightExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     /** Plus personne : retour au noir après 2 min (on ne clignote pas à chaque pas hors du champ). */
     private val ambientOff = Runnable { hideAmbient() }
     private val ambientDim = Runnable { if (ambient != null) brightness(AMBIENT_BRIGHTNESS) }
@@ -57,6 +63,11 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     fun start() {
         if (running) return
         running = true
+        // Toque redémarré pendant une veille profonde (mise à jour, plantage) : écran et base se rallument.
+        if (a.prefs.deepSleepActive && !asleep) {
+            a.machine.setStandby(false)
+            backlightOn()
+        }
         lastInputMs = SystemClock.uptimeMillis()
         main.postDelayed(check, 10_000)
     }
@@ -88,6 +99,8 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         v.animate().alpha(1f).setDuration(600).start()
         v.start()
         brightness(AMBIENT_BRIGHTNESS)
+        // Veille profonde : la base reste coupée, mais l'écran se rallume pour le tableau de bord.
+        if (wasDeepSleep) backlightOn()
     }
 
     private fun hideAmbient() {
@@ -98,6 +111,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         root.removeView(v)
         ambient = null
         brightness(if (asleep) 0.02f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        if (asleep && wasDeepSleep) backlightOff()
     }
 
     /** Un geste de la personne : repousse la veille. Vrai si ce geste a servi à réveiller (ne pas le transmettre). */
@@ -150,6 +164,12 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         val lidMoved = lastLid != null && lastLid != s.lidOpen
         lastWeight = s.weightG
         lastLid = s.lidOpen
+        // Veille profonde : la base est coupée, le couvercle et la balance ne réveillent pas. Un programme
+        // (la base refuse d'en lancer un tant qu'elle dort, mais par sécurité) réveille tout.
+        if (asleep && wasDeepSleep) {
+            if (s.busy) poke()
+            return
+        }
         if (s.busy || weightMoved || lidMoved) poke()
         else if (asleep) refresh()
     }
@@ -189,9 +209,41 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
             "off" -> KnobLight.start(0)
         }
         main.postDelayed(tick, 60_000)
+        // Veille profonde (Toque 0.13, #74) : seulement au repos, sur la vraie base.
+        wasDeepSleep = deepSleepAllowed() && !a.snapshot.busy
+        if (wasDeepSleep) {
+            a.machine.setStandby(true)
+            KnobLight.start(0)
+        }
         // Tableau de bord ouvert à la main : il reste au-dessus si quelqu'un est là, sinon il s'efface.
         if (ambientWanted) showAmbient() else hideAmbient()
         ambient?.let { it.bringToFront(); brightness(AMBIENT_BRIGHTNESS) }
+        // Pas de tableau de bord : écran complètement éteint.
+        if (wasDeepSleep && ambient == null) backlightOff()
+    }
+
+    /** Veille profonde permise : réglée, et robot relié à sa vraie base (pas en démonstration). */
+    private fun deepSleepAllowed(): Boolean = a.prefs.deepSleep && a.prefs.mode == Prefs.Mode.HARDWARE
+
+    private fun backlightOff() {
+        backlightExec.execute {
+            val f = java.io.File(BACKLIGHT)
+            if (!f.exists()) return@execute
+            val prev = runCatching { f.readText().trim().toIntOrNull() }.getOrNull()
+                ?: RootShell.run("cat $BACKLIGHT", 2_000).out.trim().toIntOrNull()
+            if (prev != null && prev > 0) a.prefs.backlightLevel = prev
+            // Noté avant d'éteindre : un Toque qui redémarre saura qu'il faut rallumer.
+            a.prefs.deepSleepActive = true
+            RootShell.run("echo 0 > $BACKLIGHT", 5_000)
+        }
+    }
+
+    private fun backlightOn() {
+        val level = a.prefs.backlightLevel.takeIf { it > 0 } ?: DEFAULT_BACKLIGHT
+        backlightExec.execute {
+            if (java.io.File(BACKLIGHT).exists()) RootShell.run("echo $level > $BACKLIGHT", 5_000)
+            a.prefs.deepSleepActive = false
+        }
     }
 
     /** Ouvert depuis l'accueil (bouton en haut à gauche) ; le bouton rotatif ramène à l'accueil. */
@@ -202,6 +254,13 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
 
     private fun wake() {
         main.removeCallbacks(ambientOff)
+        // Réveil d'une veille profonde : base et écran se rallument avant de fermer le tableau de bord
+        // (sinon l'écran s'éteindrait un instant entre les deux).
+        if (view != null && wasDeepSleep) {
+            wasDeepSleep = false
+            a.machine.setStandby(false)
+            backlightOn()
+        }
         hideAmbient()
         val v = view ?: return
         main.removeCallbacks(tick)
@@ -237,6 +296,10 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private companion object {
         /** Luminosité de l'écran d'ambiance : lisible sans éblouir. */
         const val AMBIENT_BRIGHTNESS = 0.4f
+        /** Rétroéclairage de l'écran du Connect (Android 6). */
+        const val BACKLIGHT = "/sys/class/leds/lcd-backlight/brightness"
+        /** Luminosité remise quand celle d'avant n'a pas pu être lue. */
+        const val DEFAULT_BACKLIGHT = 200
     }
 
     private fun brightness(value: Float) {

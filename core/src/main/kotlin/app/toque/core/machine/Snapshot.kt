@@ -43,6 +43,11 @@ data class Snapshot(
     val jobReverse: Boolean = false,
     val accessory: String = Accessory.BLADE.name,
     val hotBlendConfirmed: Boolean = false,
+    /** Préchauffage de la vapeur en cours : [remainingMs] reste la durée de cuisson entière, qui partira à sa fin. */
+    val preheating: Boolean = false,
+    val preheatElapsedMs: Long = 0,
+    /** Extinction totale : la base est en veille, relais coupés. */
+    val standby: Boolean = false,
     val turboActive: Boolean = false,
     val wireOperation: String = "STOP",
     val wireSpeed: Int = 0,
@@ -73,6 +78,7 @@ data class Snapshot(
         "elapsedMs" to elapsedMs, "totalMs" to totalMs, "remainingMs" to remainingMs,
         "waitingStop" to waitingStop, "jobSpeed" to jobSpeed, "jobTempLevel" to jobTempLevel,
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed,
+        "preheating" to preheating, "preheatElapsedMs" to preheatElapsedMs, "standby" to standby,
         "turboActive" to turboActive, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
         "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
@@ -98,7 +104,8 @@ data class Snapshot(
                 elapsedMs = l("elapsedMs"), totalMs = l("totalMs"), remainingMs = l("remainingMs"),
                 waitingStop = b("waitingStop"), jobSpeed = i("jobSpeed"), jobTempLevel = i("jobTempLevel"),
                 jobReverse = b("jobReverse"), accessory = s("accessory").ifEmpty { Accessory.BLADE.name },
-                hotBlendConfirmed = b("hotBlendConfirmed"), turboActive = b("turboActive"),
+                hotBlendConfirmed = b("hotBlendConfirmed"), preheating = b("preheating"),
+                preheatElapsedMs = l("preheatElapsedMs"), standby = b("standby"), turboActive = b("turboActive"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),
             )

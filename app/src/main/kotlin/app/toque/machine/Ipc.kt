@@ -31,6 +31,10 @@ object Ipc {
     const val SUSPEND_PORT = 21
     const val RESUME_PORT = 22
     const val SIM = 23
+    /** Veille profonde : base en veille (relais coupés) ou réveillée. */
+    const val STANDBY = 26
+    /** Vapeur : passer le préchauffage. */
+    const val SKIP_PREHEAT = 27
 
     /** Clé de la langue de l'interface, jointe à chaque commande. */
     const val LANG = "lang"
@@ -69,6 +73,9 @@ object Ipc {
         b.putIntArray("temps", j.phases.map { it.setting.temperatureLevel }.toIntArray())
         b.putIntArray("dirs", j.phases.map { it.setting.direction.androidValue }.toIntArray())
         b.putLongArray("durations", j.phases.map { it.durationMs }.toLongArray())
+        // Préchauffage de la vapeur : fin à cette température mesurée (-1 sans seuil), hors durée totale.
+        b.putIntArray("untilC", j.phases.map { it.untilMeasuredC ?: -1 }.toIntArray())
+        b.putBooleanArray("preheat", j.phases.map { it.preheat }.toBooleanArray())
         return b
     }
 
@@ -79,11 +86,14 @@ object Ipc {
         val dirs = b.getIntArray("dirs") ?: return null
         val durations = b.getLongArray("durations") ?: return null
         val n = ops.size
-        if (speeds.size != n || temps.size != n || dirs.size != n || durations.size != n || n == 0) return null
+        val untilC = b.getIntArray("untilC") ?: IntArray(n) { -1 }
+        val preheat = b.getBooleanArray("preheat") ?: BooleanArray(n)
+        if (speeds.size != n || temps.size != n || dirs.size != n || durations.size != n || n == 0 ||
+            untilC.size != n || preheat.size != n) return null
         val phases = (0 until n).map { i ->
             val op = Operation.values().firstOrNull { it.wire == ops[i] } ?: return null
             val dir = if (dirs[i] == 0) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE
-            Phase(Setting(op, speeds[i], temps[i], dir), durations[i])
+            Phase(Setting(op, speeds[i], temps[i], dir), durations[i], if (untilC[i] < 0) null else untilC[i], preheat[i])
         }
         return JobSpec(
             kind = try { JobKind.valueOf(b.getString("kind") ?: "") } catch (_: Exception) { return null },

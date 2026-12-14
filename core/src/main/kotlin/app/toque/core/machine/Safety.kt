@@ -23,7 +23,7 @@ data class Setting(
 ) {
     val heated: Boolean get() = temperatureLevel > 0
     val temperatureC: Int get() = Mcc.celsiusForLevel(temperatureLevel)
-    val isRest: Boolean get() = operation == Operation.STOP
+    val isRest: Boolean get() = operation == Operation.STOP || operation == Operation.SLEEP
 
     companion object {
         val STOP = Setting(Operation.STOP, 0, 0, Direction.CLOCKWISE)
@@ -41,7 +41,20 @@ enum class JobKind(private val fr: String) {
     val label: String get() = tr(fr)
 }
 
-data class Phase(val setting: Setting, val durationMs: Long)
+data class Phase(
+    val setting: Setting,
+    val durationMs: Long,
+    /**
+     * La phase finit dès qu'une température du bol mesurée par la base, reçue après son début, atteint ce
+     * seuil (°C), au plus après [durationMs]. Null : pas de seuil. Seulement pour un [preheat].
+     */
+    val untilMeasuredC: Int? = null,
+    /**
+     * Préchauffage de la cuisson vapeur : ne compte pas dans [JobSpec.totalMs] (la durée de cuisson part de
+     * sa fin, anticipée ou non) et peut être passé (MachineController.skipPreheat). Repris de Toque 0.14 (#143).
+     */
+    val preheat: Boolean = false,
+)
 
 /**
  * Description complète d'un travail à exécuter. Les phases sont rejouées en boucle si
@@ -71,6 +84,10 @@ object Limits {
     const val MAX_MS_TOAST = 840_000L
     const val MAX_MS_TURBO_PRESS = 3_000L
     const val MIN_MS = 1_000L
+    /** Préchauffage de la vapeur : l'appli d'origine chauffe 10 min fixes ; Toque s'arrête dès l'ébullition. */
+    const val MAX_MS_STEAM_PREHEAT = 10 * 60_000L
+    /** Fin du préchauffage : la base mesure par paliers (90, 95, 100 °C…), 95 °C est le dernier palier sûr avant 100. */
+    const val STEAM_PREHEAT_C = 95
 }
 
 /**
@@ -158,6 +175,12 @@ object SafetyPolicy {
         if (spec.totalMs < Limits.MIN_MS) v += Violation("too_short", tr("Durée trop courte"))
         val max = maxDurationMs(spec)
         if (spec.totalMs > max) v += Violation("too_long", tr("Durée maximale : %s", formatDuration(max)))
+        // Préchauffage : seulement en tête d'une vapeur, au réglage de la vapeur qui suit, 10 min au plus ;
+        // un seuil de température mesurée seulement pour lui.
+        if (spec.phases.withIndex().any { (i, p) -> (p.untilMeasuredC != null && !p.preheat) || (p.preheat &&
+                (i != 0 || spec.kind != JobKind.STEAM || spec.cyclic || spec.phases.size < 2 ||
+                    p.durationMs > Limits.MAX_MS_STEAM_PREHEAT || p.setting != spec.phases[1].setting || spec.phases[1].preheat)) })
+            v += Violation("program", tr("Programme incohérent"))
         for (p in spec.phases) {
             if (p.durationMs <= 0) v += Violation("phase_duration", tr("Phase de durée nulle"))
             for (x in checkSetting(p.setting, spec.kind, spec.accessory, actualTemperatureC, spec.hotBlendConfirmed))
@@ -220,6 +243,20 @@ object Programs {
         totalMs = durationMs,
         cyclic = false,
     )
+
+    /**
+     * Vapeur : comme l'appli d'origine, un préchauffage au même réglage avant la cuisson, pour que la durée
+     * demandée (celle des recettes Lidl, écrites pour cette appli) parte d'une vapeur qui monte déjà. Il finit
+     * dès que la base mesure [Limits.STEAM_PREHEAT_C], au plus après [Limits.MAX_MS_STEAM_PREHEAT] (l'appli
+     * d'origine : 10 min fixes), et ne prend rien sur la durée de cuisson. Tout autre travail, ou une vapeur
+     * déjà préchauffée, est rendu tel quel. Repris de Toque 0.14 (#143, Thomas Bonnier).
+     */
+    fun withSteamPreheat(spec: JobSpec): JobSpec {
+        val steam = spec.phases.singleOrNull() ?: return spec
+        if (spec.kind != JobKind.STEAM || spec.cyclic || steam.setting.operation != Operation.STEAM || steam.preheat) return spec
+        val pre = Phase(steam.setting, Limits.MAX_MS_STEAM_PREHEAT, untilMeasuredC = Limits.STEAM_PREHEAT_C, preheat = true)
+        return spec.copy(phases = listOf(pre, steam))
+    }
 
     /** Rissoler : 5 s vitesse 1 / 30 s pause, sens inverse, 130 °C. 7 min par défaut, 14 min max. */
     fun toast(durationMs: Long = 420_000L) = JobSpec(
